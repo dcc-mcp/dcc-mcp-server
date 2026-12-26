@@ -37,10 +37,12 @@ def _find_gateway_admin_manifest(root: Path) -> Path:
 
 
 def _tool_prefix(tool: str) -> list[str]:
-    if shutil.which("vx"):
-        return ["vx", tool]
-    if shutil.which(tool):
-        return [tool]
+    vx = shutil.which("vx")
+    if vx:
+        return [vx, tool]
+    resolved = shutil.which(tool)
+    if resolved:
+        return [resolved]
     raise FileNotFoundError(f"neither 'vx' nor '{tool}' was found on PATH")
 
 
