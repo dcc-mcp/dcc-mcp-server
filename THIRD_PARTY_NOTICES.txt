@@ -1,0 +1,9 @@
+Third-party component notice
+
+This release contains third-party components from the Rust, Python, and npm
+ecosystems. Their package names, versions, SPDX license expressions, and
+upstream source references are recorded by the SPDX dependency inventory gate.
+
+The preview workflow generates THIRD_PARTY_LICENSES.txt from the locked
+dependency metadata and stages LICENSE, NOTICE, this notice, and the generated
+license bundle for wheel and standalone binary bundle builds.

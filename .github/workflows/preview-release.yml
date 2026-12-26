@@ -1,0 +1,212 @@
+name: Preview Release (Non-Publishing)
+
+# Stage 1 non-publishing preview build matrix.
+# Builds artifacts for Windows x86_64, Linux manylinux2014 x86_64, and
+# macOS universal2, generates checksums, third-party licenses, update manifests,
+# and provenance receipts, and uploads workflow artifacts ONLY.
+# Does NOT push tags, create GitHub Releases, or upload to PyPI.
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: preview-release-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  build-preview:
+    name: Preview (${{ matrix.platform }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-22.04
+            platform: linux-x86_64
+            artifact_name: dcc-mcp-server-linux-x86_64
+            binary: dcc-mcp-server
+          - os: windows-latest
+            platform: windows-x86_64
+            artifact_name: dcc-mcp-server-windows-x86_64.exe
+            binary: dcc-mcp-server.exe
+          - os: macos-15-intel
+            platform: macos-universal2
+            artifact_name: dcc-mcp-server-macos-universal2
+            binary: dcc-mcp-server
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: "1.95.0"
+          targets: ${{ matrix.platform == 'macos-universal2' && 'aarch64-apple-darwin' || '' }}
+
+      - name: Pin Windows target to MSVC
+        if: matrix.os == 'windows-latest'
+        shell: pwsh
+        run: |
+          $target = "x86_64-pc-windows-msvc"
+          rustup target add $target
+          "CARGO_BUILD_TARGET=$target" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install packaging tools
+        run: python -m pip install "maturin>=1.15,<2.0" "wheel>=0.46"
+
+      - name: Read version from manifest
+        id: meta
+        shell: bash
+        run: |
+          version="$(python -c 'import json; print(json.load(open(".release-please-manifest.json"))["."])')"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "tag=v$version" >> "$GITHUB_OUTPUT"
+
+      - name: Cache Cargo
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry/index/
+            ~/.cargo/registry/cache/
+            ~/.cargo/git/db/
+            target/
+          key: ${{ matrix.os }}-cargo-preview-${{ hashFiles('Cargo.lock', 'Cargo.toml', 'crates/dcc-mcp-server/Cargo.toml') }}
+          restore-keys: ${{ matrix.os }}-cargo-preview-
+
+      - name: Generate third-party license bundle
+        run: python scripts/release/generate_third_party_licenses.py --output THIRD_PARTY_LICENSES.txt
+
+      - name: Stage package legal notices
+        run: python scripts/release/stage_package_notices.py
+
+      - name: Check Linux TLS dependency graph
+        if: runner.os == 'Linux'
+        run: bash scripts/ci/check_server_binary_tls_graph.sh x86_64-unknown-linux-gnu
+
+      - name: Pre-build pinned admin UI bundle
+        run: python scripts/release/prebuild_admin_ui.py
+
+      - name: Build release binary (Linux / Windows)
+        if: matrix.platform != 'macos-universal2'
+        shell: bash
+        run: |
+          set -euo pipefail
+          cargo build --release --locked -p dcc-mcp-server
+          if [ "${{ matrix.os }}" = "windows-latest" ]; then
+            cp "target/x86_64-pc-windows-msvc/release/${{ matrix.binary }}" "${{ matrix.artifact_name }}"
+          else
+            cp "target/release/${{ matrix.binary }}" "${{ matrix.artifact_name }}"
+          fi
+
+      - name: Build release binary (macOS universal2)
+        if: matrix.platform == 'macos-universal2'
+        shell: bash
+        run: |
+          set -euo pipefail
+          rustup target add x86_64-apple-darwin aarch64-apple-darwin
+          cargo build --release --locked -p dcc-mcp-server --target x86_64-apple-darwin
+          cargo build --release --locked -p dcc-mcp-server --target aarch64-apple-darwin
+          lipo -create -output "${{ matrix.artifact_name }}" \
+            target/x86_64-apple-darwin/release/dcc-mcp-server \
+            target/aarch64-apple-darwin/release/dcc-mcp-server
+
+      - name: Build manylinux2014 wheel (Linux)
+        if: matrix.platform == 'linux-x86_64'
+        shell: bash
+        run: bash scripts/release/build_manylinux_server_wheel.sh
+
+      - name: Build native wheel (Windows / macOS)
+        if: matrix.platform != 'linux-x86_64'
+        working-directory: pkg/dcc-mcp-server-bin
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p wheels
+          if [ "${{ matrix.platform }}" = "macos-universal2" ]; then
+            maturin build --release --locked --target universal2-apple-darwin --out wheels
+          else
+            maturin build --release --locked --out wheels
+          fi
+
+      - name: Retag and validate Python 3.7+ wheel
+        run: |
+          python scripts/release/server_wheel_tags.py retag --wheel-dir pkg/dcc-mcp-server-bin/wheels
+          python scripts/release/server_wheel_tags.py validate --wheel-dir pkg/dcc-mcp-server-bin/wheels
+
+      - name: Build portable zip bundle
+        id: bundle
+        shell: bash
+        run: |
+          python scripts/release/build_server_bundle.py \
+            --version "${{ steps.meta.outputs.version }}" \
+            --platform "${{ matrix.platform }}" \
+            --server-bin "${{ matrix.artifact_name }}" \
+            --out-dir dist
+
+      - name: Generate update manifest
+        id: manifest
+        shell: bash
+        run: |
+          python scripts/release/generate_update_manifest.py \
+            --version "${{ steps.meta.outputs.version }}" \
+            --platform "${{ matrix.platform }}" \
+            --release-tag "${{ steps.meta.outputs.tag }}" \
+            --repo "${{ github.repository }}" \
+            --server-bin "${{ matrix.artifact_name }}" \
+            --out-dir dist
+
+      - name: Verify Windows branded icon frames
+        if: matrix.os == 'windows-latest'
+        shell: bash
+        run: |
+          set -euo pipefail
+          wheels=(pkg/dcc-mcp-server-bin/wheels/*.whl)
+          for wheel in "${wheels[@]}"; do
+            python scripts/release/verify_windows_artwork.py \
+              "${{ matrix.artifact_name }}" \
+              "${{ steps.bundle.outputs.bundle_path }}!dcc-mcp-server.exe" \
+              "${wheel}!*.data/scripts/dcc-mcp-server.exe"
+          done
+
+      - name: Write SHA-256 checksums and provenance receipt
+        shell: bash
+        run: |
+          set -euo pipefail
+          wheel_file="$(ls pkg/dcc-mcp-server-bin/wheels/*.whl)"
+          python scripts/release/generate_asset_checksums.py \
+            --output "dist/SHA256SUMS-${{ matrix.platform }}.txt" \
+            --asset "${{ matrix.artifact_name }}" \
+            --asset "${{ steps.bundle.outputs.bundle_path }}" \
+            --asset "${{ steps.manifest.outputs.manifest_path }}" \
+            --asset "$wheel_file"
+          python scripts/release/generate_provenance_receipt.py \
+            --version "${{ steps.meta.outputs.version }}" \
+            --platform "${{ matrix.platform }}" \
+            --publish-mode non_publishing_preview \
+            --output "dist/provenance-receipt-${{ matrix.platform }}.json" \
+            --asset "${{ matrix.artifact_name }}" \
+            --asset "${{ steps.bundle.outputs.bundle_path }}" \
+            --asset "${{ steps.manifest.outputs.manifest_path }}" \
+            --asset "$wheel_file"
+
+      - name: Upload non-publishing preview artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: preview-${{ matrix.platform }}
+          retention-days: 14
+          path: |
+            ${{ matrix.artifact_name }}
+            ${{ matrix.artifact_name }}.sha256
+            dist/*
+            pkg/dcc-mcp-server-bin/wheels/*.whl
+            pkg/dcc-mcp-server-bin/wheels/*.sha256
+            THIRD_PARTY_LICENSES.txt
