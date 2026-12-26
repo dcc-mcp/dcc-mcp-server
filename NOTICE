@@ -1,0 +1,15 @@
+dcc-mcp-server
+
+Copyright (c) 2024-2026 Hal Long
+Copyright (c) 2026 DCC-MCP
+
+This repository is distributed under the MIT License in LICENSE.
+The server crate, Python binary-wheel wrapper, and release packaging helpers
+were migrated from dcc-mcp/dcc-mcp-core at commit
+a84ea09a6ed7f01ba38499345ad9a7cf1ba829f0 under the MIT License.
+
+Third-party components from the Rust, Python, and npm ecosystems are
+identified by their SPDX license expressions and upstream source references.
+Full license texts are generated into THIRD_PARTY_LICENSES.txt from Cargo.lock
+and licenses/spdx/ during builds and releases via
+scripts/release/generate_third_party_licenses.py.

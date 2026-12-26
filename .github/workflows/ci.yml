@@ -1,0 +1,160 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened, labeled]
+    paths-ignore:
+      - "**.md"
+      - "LICENSE"
+      - "NOTICE"
+  push:
+    branches: [main]
+    paths-ignore:
+      - "**.md"
+      - "LICENSE"
+      - "NOTICE"
+  workflow_dispatch:
+    inputs:
+      run_macos:
+        description: "Include macOS universal2 build check"
+        required: false
+        type: boolean
+        default: false
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  contract-and-python:
+    name: Contract & Python tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install test dependencies
+        run: python -m pip install pytest
+      - name: Check repository contract
+        run: python scripts/ci/check_repo_contract.py
+      - name: Run Python tests
+        run: python -m pytest tests/
+
+  lint-and-features:
+    name: Lint, TLS graph & feature matrix (Linux)
+    runs-on: ubuntu-22.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: "1.95.0"
+          components: clippy,rustfmt
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Cache Cargo
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry/index/
+            ~/.cargo/registry/cache/
+            ~/.cargo/git/db/
+            target/
+          key: linux-cargo-ci-${{ hashFiles('Cargo.lock', 'Cargo.toml', 'crates/dcc-mcp-server/Cargo.toml') }}
+          restore-keys: linux-cargo-ci-
+      - name: Check formatting
+        run: cargo fmt --all -- --check
+      - name: Check Linux TLS dependency graph
+        run: bash scripts/ci/check_server_binary_tls_graph.sh x86_64-unknown-linux-gnu
+      - name: Check slim server-only feature profile
+        run: cargo check --locked -p dcc-mcp-server --no-default-features --features server
+      - name: Check slim gateway-daemon + admin profile
+        run: cargo check --locked -p dcc-mcp-server --no-default-features --features gateway-daemon,admin
+      - name: Pre-build pinned admin UI bundle
+        run: python scripts/release/prebuild_admin_ui.py
+      - name: Clippy (default features)
+        run: cargo clippy --locked -p dcc-mcp-server --all-targets -- -D warnings
+
+  build-and-test:
+    name: Build & test (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-22.04, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: "1.95.0"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Cache Cargo
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry/index/
+            ~/.cargo/registry/cache/
+            ~/.cargo/git/db/
+            target/
+          key: ${{ matrix.os }}-cargo-test-${{ hashFiles('Cargo.lock', 'Cargo.toml', 'crates/dcc-mcp-server/Cargo.toml') }}
+          restore-keys: ${{ matrix.os }}-cargo-test-
+      - name: Pre-build pinned admin UI bundle
+        run: python scripts/release/prebuild_admin_ui.py
+      - name: Run Rust tests
+        run: cargo test --locked -p dcc-mcp-server
+      - name: Verify CLI entry points
+        shell: bash
+        run: |
+          cargo run --locked -p dcc-mcp-server -- --version
+          cargo run --locked -p dcc-mcp-server -- --help >/dev/null
+          cargo run --locked -p dcc-mcp-server -- gateway --help >/dev/null
+
+  macos-on-demand:
+    name: Build check (macOS on-demand)
+    if: >-
+      (github.event_name == 'workflow_dispatch' && inputs.run_macos == true) ||
+      (github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'run-macos'))
+    runs-on: macos-15-intel
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: "1.95.0"
+          targets: x86_64-apple-darwin,aarch64-apple-darwin
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Cache Cargo
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry/index/
+            ~/.cargo/registry/cache/
+            ~/.cargo/git/db/
+            target/
+          key: macos-cargo-ci-${{ hashFiles('Cargo.lock', 'Cargo.toml', 'crates/dcc-mcp-server/Cargo.toml') }}
+          restore-keys: macos-cargo-ci-
+      - name: Pre-build pinned admin UI bundle
+        run: python scripts/release/prebuild_admin_ui.py
+      - name: Check macOS compile (x86_64)
+        run: cargo check --locked -p dcc-mcp-server --target x86_64-apple-darwin

@@ -1,0 +1,26 @@
+name: Release Please (Cutover-Gated)
+
+# Disabled until coordinated cutover approves independent publishing.
+# Set repository variable RELEASE_PLEASE_ENABLED=true only after Stage 2
+# compatibility checks and PyPI Trusted Publisher cutover approval.
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: release-please-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  release-please:
+    if: github.ref == 'refs/heads/main' && vars.RELEASE_PLEASE_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: googleapis/release-please-action@v4
+        with:
+          config-file: release-please-config.json
+          manifest-file: .release-please-manifest.json
