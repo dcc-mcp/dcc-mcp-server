@@ -27,10 +27,10 @@ def write_checksums(assets: Iterable[Path], output: Path) -> Path:
             raise FileNotFoundError(f"release asset not found: {asset}")
         digest = sha256(asset)
         sidecar = asset.with_name(asset.name + ".sha256")
-        sidecar.write_text(f"{digest}  {asset.name}\n", encoding="utf-8")
+        sidecar.write_text(f"{digest}  {asset.name}\n", encoding="utf-8", newline="\n")
         checked.append(f"{digest}  {asset.name}")
 
-    output.write_text("\n".join(checked) + "\n", encoding="utf-8")
+    output.write_text("\n".join(checked) + "\n", encoding="utf-8", newline="\n")
     return output
 
 

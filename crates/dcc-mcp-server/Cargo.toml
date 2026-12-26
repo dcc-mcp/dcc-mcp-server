@@ -118,7 +118,7 @@ prometheus = [
     "dcc-mcp-sidecar?/prometheus",
 ]
 
-otlp-exporter = ["dcc-mcp-telemetry/otlp-exporter", "dep:dcc-mcp-telemetry"]
+otlp-exporter = ["telemetry", "dcc-mcp-telemetry/otlp-exporter"]
 telemetry = ["dep:dcc-mcp-telemetry"]
 
 # Opt-in local Tracy profiling through dcc-mcp-logging's existing subscriber.

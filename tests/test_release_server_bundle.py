@@ -7,6 +7,8 @@ import sys
 import zipfile
 
 from scripts.release import build_server_bundle
+from scripts.release import generate_asset_checksums
+from scripts.release import stage_package_notices
 
 from conftest import REPO_ROOT
 
@@ -89,3 +91,33 @@ def test_build_server_bundle_contains_only_server_and_notices(tmp_path) -> None:
 
     with zipfile.ZipFile(bundle) as archive:
         assert set(archive.namelist()) == _expected_notice_members() | {"dcc-mcp-server.exe"}
+
+
+def test_generate_asset_checksums_writes_lf_line_endings(tmp_path) -> None:
+    asset = tmp_path / "dcc-mcp-server.exe"
+    asset.write_bytes(b"server-payload")
+    manifest = tmp_path / "SHA256SUMS.txt"
+
+    generate_asset_checksums.write_checksums([asset], manifest)
+
+    sidecar = tmp_path / "dcc-mcp-server.exe.sha256"
+    assert b"\r" not in sidecar.read_bytes()
+    assert b"\r" not in manifest.read_bytes()
+    assert sidecar.read_bytes().endswith(b"\n")
+    assert manifest.read_bytes().endswith(b"\n")
+
+
+def test_stage_package_notices_places_license_files_in_pyproject_root(tmp_path) -> None:
+    for name in ("LICENSE", "NOTICE", "THIRD_PARTY_NOTICES.txt", "THIRD_PARTY_LICENSES.txt"):
+        (tmp_path / name).write_text(f"content:{name}\n", encoding="utf-8")
+
+    stage_package_notices.stage(tmp_path)
+
+    pyproject_root = tmp_path / "pkg" / "dcc-mcp-server-bin"
+    python_pkg = pyproject_root / "python" / "dcc_mcp_server"
+    for name in ("LICENSE", "NOTICE", "THIRD_PARTY_NOTICES.txt", "THIRD_PARTY_LICENSES.txt"):
+        assert (pyproject_root / name).read_text(encoding="utf-8") == f"content:{name}\n"
+    for name in ("THIRD_PARTY_NOTICES.txt", "THIRD_PARTY_LICENSES.txt"):
+        assert (python_pkg / name).read_text(encoding="utf-8") == f"content:{name}\n"
+    assert not (python_pkg / "LICENSE").exists()
+    assert not (python_pkg / "NOTICE").exists()

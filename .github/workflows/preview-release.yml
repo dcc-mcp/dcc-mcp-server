@@ -144,6 +144,7 @@ jobs:
 
       - name: Build portable zip bundle
         id: bundle
+        shell: bash
         run: |
           python scripts/release/build_server_bundle.py \
             --version "${{ steps.meta.outputs.version }}" \
@@ -153,6 +154,7 @@ jobs:
 
       - name: Generate update manifest
         id: manifest
+        shell: bash
         run: |
           python scripts/release/generate_update_manifest.py \
             --version "${{ steps.meta.outputs.version }}" \

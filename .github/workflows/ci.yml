@@ -17,7 +17,7 @@ on:
   workflow_dispatch:
     inputs:
       run_macos:
-        description: "Include macOS universal2 build check"
+        description: "Include macOS x86_64 compile check"
         required: false
         type: boolean
         default: false
@@ -137,7 +137,7 @@ jobs:
       - uses: dtolnay/rust-toolchain@master
         with:
           toolchain: "1.95.0"
-          targets: x86_64-apple-darwin,aarch64-apple-darwin
+          targets: x86_64-apple-darwin
       - uses: actions/setup-node@v4
         with:
           node-version: "22"

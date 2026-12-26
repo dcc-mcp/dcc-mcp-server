@@ -66,11 +66,11 @@ extension module and has no CPython ABI dependency. Its metadata deliberately
 declares `Requires-Python: >=3.7` so embedded Python 3.7 hosts such as Maya
 2022 can install it directly.
 
-## Cross-platform CI release
+## Cross-platform CI preview build
 
-Wheels are built by the `build-binaries` job in `.github/workflows/release.yml`
-(there is no separate server-binary workflow) and published to PyPI by the
-`publish-server-pypi` job.
+Preview wheels are built by the manually triggered non-publishing workflow in
+`.github/workflows/preview-release.yml`. It uploads workflow artifacts only and
+does not push tags, create GitHub Releases, or upload to PyPI.
 
 | OS | Arch | Wheel platform tag |
 |---|---|---|
@@ -84,10 +84,10 @@ supported Python version. Linux wheels are deliberately built for
 manylinux2014 rather than a newer baseline so older DCC-hosted Python
 environments such as Maya 2022 can install them.
 
-Both jobs are gated on `release-please` creating a release. The repository is
-released as a single release-please package, so the server package ships from
-the same `v<version>` tags as the core release — there is no separate
-dcc-mcp-server tag stream.
+Production PyPI publishing remains owned by `dcc-mcp/dcc-mcp-core` until
+coordinated cutover. Automated versioning via `release-please` in this
+repository stays gated behind `vars.RELEASE_PLEASE_ENABLED == 'true'` until
+cutover is approved.
 
 ## Usage from a DCC plugin
 

@@ -10,6 +10,8 @@ dcc-mcp-server-windows-*
 dcc-mcp-server-macos-*
 dcc-mcp-update-manifest-*.json
 THIRD_PARTY_LICENSES.txt
+pkg/dcc-mcp-server-bin/LICENSE
+pkg/dcc-mcp-server-bin/NOTICE
 pkg/dcc-mcp-server-bin/THIRD_PARTY_NOTICES.txt
 pkg/dcc-mcp-server-bin/THIRD_PARTY_LICENSES.txt
 pkg/dcc-mcp-server-bin/python/dcc_mcp_server/THIRD_PARTY_NOTICES.txt

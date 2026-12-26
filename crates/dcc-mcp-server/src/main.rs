@@ -290,6 +290,34 @@ pub(crate) fn acquire_pid_file(
     })
 }
 
+// Prevent detached gateway daemon children spawned by `dcc-mcp-sidecar` from
+// inheriting piped stdin/stdout/stderr write handles on Windows, which would
+// otherwise keep callers like `Command::output()` blocked until daemon exit.
+#[cfg(all(windows, feature = "gateway-daemon"))]
+fn clear_inheritable_stdio_handles() {
+    unsafe extern "system" {
+        fn GetStdHandle(nStdHandle: u32) -> isize;
+        fn SetHandleInformation(hObject: isize, dwMask: u32, dwFlags: u32) -> i32;
+    }
+
+    const STD_INPUT_HANDLE: u32 = -10i32 as u32;
+    const STD_OUTPUT_HANDLE: u32 = -11i32 as u32;
+    const STD_ERROR_HANDLE: u32 = -12i32 as u32;
+    const HANDLE_FLAG_INHERIT: u32 = 0x0000_0001;
+    const INVALID_HANDLE_VALUE: isize = -1;
+
+    for std_handle in [STD_INPUT_HANDLE, STD_OUTPUT_HANDLE, STD_ERROR_HANDLE] {
+        // SAFETY: `GetStdHandle` and `SetHandleInformation` accept well-known
+        // standard handle selectors and guard against null/invalid handles.
+        unsafe {
+            let handle = GetStdHandle(std_handle);
+            if handle != 0 && handle != INVALID_HANDLE_VALUE {
+                let _ = SetHandleInformation(handle, HANDLE_FLAG_INHERIT, 0);
+            }
+        }
+    }
+}
+
 pub(crate) fn spawn_pid_cleanup_watcher(path: &std::path::Path, pid: u32) {
     let Ok(exe) = std::env::current_exe() else {
         tracing::warn!("failed to resolve current executable for PID cleanup watcher");
@@ -777,6 +805,10 @@ async fn async_main() -> anyhow::Result<()> {
         Some(SubCmd::Sidecar(sidecar_args)) => dcc_mcp_sidecar::run(sidecar_args).await,
         #[cfg(feature = "gateway-daemon")]
         Some(SubCmd::Gateway(gateway_args)) => {
+            #[cfg(windows)]
+            if gateway_args.restart || gateway_args.daemon || gateway_args.pidfile.is_some() {
+                clear_inheritable_stdio_handles();
+            }
             if gateway_args.restart {
                 return gateway_daemon::restart_gateway(&gateway_args).await;
             }

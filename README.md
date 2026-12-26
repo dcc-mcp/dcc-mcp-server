@@ -84,14 +84,16 @@ vx just lint
 
 - **PR CI (`.github/workflows/ci.yml`)**: path-filtered; runs contract checks,
   Python tests, `rustfmt`, `clippy`, TLS graph check, slim/default feature
-  builds, Rust tests, and wheel validation on Linux and Windows. macOS builds
-  run on demand via the `run-macos` PR label or `workflow_dispatch`.
+  builds, Rust tests, and CLI entry-point checks on Linux and Windows. macOS
+  compile checks (`x86_64`) run on demand via the `run-macos` PR label or
+  `workflow_dispatch`.
 - **Non-publishing Preview (`.github/workflows/preview-release.yml`)**:
   `workflow_dispatch` only. Builds Windows (`x86_64`), Linux (`manylinux2014`
   `x86_64`), and macOS (`universal2` on `macos-15-intel`) raw binaries,
-  portable `.zip` bundles, `py3-none-*` wheels, update manifests,
-  `THIRD_PARTY_LICENSES.txt`, SHA-256 checksums, and provenance receipts as
-  workflow artifacts only (no tags, no GitHub Releases, no PyPI uploads).
+  portable `.zip` bundles, `py3-none-*` wheels (with Python 3.7+ tag
+  validation), update manifests, `THIRD_PARTY_LICENSES.txt`, SHA-256 checksums,
+  and provenance receipts as workflow artifacts only (no tags, no GitHub
+  Releases, no PyPI uploads).
 - **Release Automation (`release-please`)**: configured in
   `release-please-config.json` and `.github/workflows/release-please.yml`,
   disabled behind `vars.RELEASE_PLEASE_ENABLED == 'true'` until cutover.
