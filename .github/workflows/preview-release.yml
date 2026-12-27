@@ -178,7 +178,7 @@ jobs:
           expected_version="${{ steps.meta.outputs.version }}"
           raw_version="$("./${{ matrix.artifact_name }}" --version)"
           echo "raw --version: $raw_version"
-          [[ "$raw_version" == *"$expected_version"* ]]
+          [[ " $raw_version " == *" $expected_version "* ]]
           "./${{ matrix.artifact_name }}" --help >/dev/null
           "./${{ matrix.artifact_name }}" gateway --help >/dev/null
 
@@ -223,7 +223,7 @@ jobs:
 
           out = subprocess.run([str(installed), "--version"], check=True, capture_output=True, text=True).stdout.strip()
           print(f"installed --version: {out}")
-          assert expected_version in out, f"expected version {expected_version!r} in {out!r}"
+          assert expected_version in out.split(), f"expected version {expected_version!r} in {out!r}"
           subprocess.run([str(installed), "--help"], check=True, stdout=subprocess.DEVNULL)
           subprocess.run([str(installed), "gateway", "--help"], check=True, stdout=subprocess.DEVNULL)
           PY
