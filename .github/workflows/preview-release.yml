@@ -45,6 +45,7 @@ jobs:
       - uses: dtolnay/rust-toolchain@master
         with:
           toolchain: "1.95.0"
+          components: clippy,rustfmt
           targets: ${{ matrix.platform == 'macos-universal2' && 'aarch64-apple-darwin' || '' }}
 
       - name: Pin Windows target to MSVC
