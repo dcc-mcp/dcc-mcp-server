@@ -26,16 +26,19 @@ jobs:
             platform: linux-x86_64
             artifact_name: dcc-mcp-server-linux-x86_64
             binary: dcc-mcp-server
+            timeout_minutes: 60
           - os: windows-latest
             platform: windows-x86_64
             artifact_name: dcc-mcp-server-windows-x86_64.exe
             binary: dcc-mcp-server.exe
+            timeout_minutes: 60
           - os: macos-15-intel
             platform: macos-universal2
             artifact_name: dcc-mcp-server-macos-universal2
             binary: dcc-mcp-server
+            timeout_minutes: 90
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 60
+    timeout-minutes: ${{ matrix.timeout_minutes }}
     steps:
       - uses: actions/checkout@v4
 
@@ -107,18 +110,6 @@ jobs:
             cp "target/release/${{ matrix.binary }}" "${{ matrix.artifact_name }}"
           fi
 
-      - name: Build release binary (macOS universal2)
-        if: matrix.platform == 'macos-universal2'
-        shell: bash
-        run: |
-          set -euo pipefail
-          rustup target add x86_64-apple-darwin aarch64-apple-darwin
-          cargo build --release --locked -p dcc-mcp-server --target x86_64-apple-darwin
-          cargo build --release --locked -p dcc-mcp-server --target aarch64-apple-darwin
-          lipo -create -output "${{ matrix.artifact_name }}" \
-            target/x86_64-apple-darwin/release/dcc-mcp-server \
-            target/aarch64-apple-darwin/release/dcc-mcp-server
-
       - name: Build manylinux2014 wheel (Linux)
         if: matrix.platform == 'linux-x86_64'
         shell: bash
@@ -142,6 +133,15 @@ jobs:
           python scripts/release/server_wheel_tags.py retag --wheel-dir pkg/dcc-mcp-server-bin/wheels
           python scripts/release/server_wheel_tags.py validate --wheel-dir pkg/dcc-mcp-server-bin/wheels
 
+      - name: Extract and verify macOS universal2 binary
+        if: matrix.platform == 'macos-universal2'
+        shell: bash
+        run: |
+          set -euo pipefail
+          python scripts/release/macos_wheel_verify.py extract \
+            --wheel-dir pkg/dcc-mcp-server-bin/wheels \
+            --output "${{ matrix.artifact_name }}"
+
       - name: Build portable zip bundle
         id: bundle
         shell: bash
@@ -163,6 +163,72 @@ jobs:
             --repo "${{ github.repository }}" \
             --server-bin "${{ matrix.artifact_name }}" \
             --out-dir dist
+
+      - name: Verify macOS bundle SHA parity and run smoke checks
+        if: matrix.platform == 'macos-universal2'
+        shell: bash
+        run: |
+          set -euo pipefail
+          python scripts/release/macos_wheel_verify.py verify-bundle \
+            --wheel-dir pkg/dcc-mcp-server-bin/wheels \
+            --raw-bin "${{ matrix.artifact_name }}" \
+            --bundle "${{ steps.bundle.outputs.bundle_path }}"
+
+          expected_version="${{ steps.meta.outputs.version }}"
+          raw_version="$("./${{ matrix.artifact_name }}" --version)"
+          echo "raw --version: $raw_version"
+          [[ "$raw_version" == *"$expected_version"* ]]
+          "./${{ matrix.artifact_name }}" --help >/dev/null
+          "./${{ matrix.artifact_name }}" gateway --help >/dev/null
+
+          shopt -s nullglob
+          wheels=(pkg/dcc-mcp-server-bin/wheels/*.whl)
+          if [ "${#wheels[@]}" -ne 1 ]; then
+            echo "::error::Expected exactly 1 wheel, found ${#wheels[@]}" >&2
+            exit 1
+          fi
+          wheel_file="${wheels[0]}"
+
+          venv_dir="$RUNNER_TEMP/dcc-mcp-server-smoke-venv"
+          rm -rf "$venv_dir"
+          python -m venv "$venv_dir"
+          "$venv_dir/bin/python" -m pip install --no-deps --no-index "$wheel_file"
+          "$venv_dir/bin/python" - "$venv_dir" "${{ matrix.artifact_name }}" "$expected_version" <<'PY'
+          import hashlib
+          import os
+          from pathlib import Path
+          import subprocess
+          import sys
+          from dcc_mcp_server import binary_path
+
+          venv_root = Path(sys.argv[1]).resolve()
+          raw_bin = Path(sys.argv[2]).resolve()
+          expected_version = sys.argv[3]
+
+          installed = binary_path().resolve()
+          print(f"installed binary_path(): {installed}")
+          assert str(installed).startswith(str(venv_root) + os.sep), (
+              f"binary_path() resolved outside clean venv: {installed} (expected under {venv_root})"
+          )
+
+          def sha256(path: Path) -> str:
+              return hashlib.sha256(path.read_bytes()).hexdigest()
+
+          raw_sha = sha256(raw_bin)
+          installed_sha = sha256(installed)
+          print(f"raw sha256:       {raw_sha}")
+          print(f"installed sha256: {installed_sha}")
+          assert raw_sha == installed_sha, "installed binary SHA-256 differs from raw binary"
+
+          out = subprocess.run([str(installed), "--version"], check=True, capture_output=True, text=True).stdout.strip()
+          print(f"installed --version: {out}")
+          assert expected_version in out, f"expected version {expected_version!r} in {out!r}"
+          subprocess.run([str(installed), "--help"], check=True, stdout=subprocess.DEVNULL)
+          subprocess.run([str(installed), "gateway", "--help"], check=True, stdout=subprocess.DEVNULL)
+          PY
+          arch -x86_64 "$venv_dir/bin/dcc-mcp-server" --version >/dev/null
+          "$venv_dir/bin/dcc-mcp-server" --help >/dev/null
+          "$venv_dir/bin/dcc-mcp-server" gateway --help >/dev/null
 
       - name: Verify Windows branded icon frames
         if: matrix.os == 'windows-latest'
