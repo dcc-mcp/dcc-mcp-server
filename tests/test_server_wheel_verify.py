@@ -1,17 +1,17 @@
-"""Unit tests for macOS universal2 wheel extraction and verification."""
+"""Unit tests for server wheel extraction and verification."""
 
 from __future__ import annotations
 
 import hashlib
 import os
-from pathlib import Path
 import stat
+from pathlib import Path
 from types import SimpleNamespace
 from zipfile import ZipFile
 
 import pytest
 
-from scripts.release import macos_wheel_verify as verify
+from scripts.release import server_wheel_verify as verify
 
 _SAMPLE_OTOOL_BUILD_VERSION = """
 dcc-mcp-server-macos-universal2 (architecture arm64):
@@ -104,7 +104,9 @@ def test_verify_macho_universal2_rejects_missing_slice(monkeypatch, tmp_path: Pa
 def test_verify_macho_universal2_rejects_non_system_dylib(monkeypatch, tmp_path: Path) -> None:
     binary = tmp_path / "dcc-mcp-server"
     binary.write_bytes(b"bin")
-    bad_libs = _SAMPLE_OTOOL_LIBS + "\t/opt/homebrew/lib/libfoo.dylib (compatibility version 1.0.0, current version 1.0.0)\n"
+    bad_libs = (
+        _SAMPLE_OTOOL_LIBS + "\t/opt/homebrew/lib/libfoo.dylib (compatibility version 1.0.0, current version 1.0.0)\n"
+    )
     monkeypatch.setattr(verify.subprocess, "run", _fake_runner(libs_output=bad_libs))
 
     with pytest.raises(ValueError, match="non-system dylib"):
@@ -185,5 +187,29 @@ def test_verify_bundle_parity_rejects_mismatch(tmp_path: Path) -> None:
     with ZipFile(bundle, "w") as zf:
         zf.writestr("dcc-mcp-server", b"tampered")
 
+    with pytest.raises(ValueError, match="SHA-256 mismatch"):
+        verify.verify_bundle_parity(wheel_dir, raw, bundle)
+
+
+@pytest.mark.parametrize(
+    ("platform", "binary"),
+    [("manylinux2014_x86_64.manylinux_2_17_x86_64", "dcc-mcp-server"), ("win_amd64", "dcc-mcp-server.exe")],
+)
+def test_native_archives_use_wheel_binary(tmp_path: Path, platform: str, binary: str) -> None:
+    wheel_dir = tmp_path / "wheels"
+    payload = b"binary from the platform wheel"
+    _write_wheel(
+        wheel_dir,
+        f"dcc_mcp_server-0.22.7-py3-none-{platform}.whl",
+        {f"dcc_mcp_server-0.22.7.data/scripts/{binary}": payload},
+    )
+    raw = tmp_path / binary
+    sha = verify.extract_and_verify(wheel_dir, raw)
+    assert sha == hashlib.sha256(payload).hexdigest()
+    bundle = tmp_path / "bundle.zip"
+    with ZipFile(bundle, "w") as archive:
+        archive.writestr(binary, payload)
+    assert verify.verify_bundle_parity(wheel_dir, raw, bundle) == sha
+    raw.write_bytes(b"an unrelated build")
     with pytest.raises(ValueError, match="SHA-256 mismatch"):
         verify.verify_bundle_parity(wheel_dir, raw, bundle)

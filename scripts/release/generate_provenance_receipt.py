@@ -4,14 +4,16 @@
 from __future__ import annotations
 
 import argparse
-from datetime import datetime, timezone
 import hashlib
 import json
-from pathlib import Path
+import os
 import platform
 import re
 import subprocess
 import sys
+import tomllib
+from datetime import UTC, datetime
+from pathlib import Path
 
 
 def _sha256(path: Path) -> str:
@@ -30,18 +32,50 @@ def _command_version(cmd: list[str]) -> str:
     return completed.stdout.strip().splitlines()[0] if completed.stdout.strip() else "unknown"
 
 
+CORE_URL = "https://github.com/dcc-mcp/dcc-mcp-core"
+
+
 def _core_revision(root: Path) -> str:
-    cargo_toml = (root / "Cargo.toml").read_text(encoding="utf-8")
-    match = re.search(r'dcc-mcp-core",\s*rev\s*=\s*"([0-9a-f]{40})"', cargo_toml)
-    return match.group(1) if match else "unknown"
+    """Report a pin only if every declared and resolved Core crate agrees."""
+    workspace = tomllib.loads((root / "Cargo.toml").read_text(encoding="utf-8"))["workspace"]
+    names = set()
+    revisions = set()
+    for name, dependency in workspace["dependencies"].items():
+        if not name.startswith("dcc-mcp-"):
+            continue
+        if not isinstance(dependency, dict) or dependency.get("git") != CORE_URL:
+            raise ValueError(f"{name} must use the official Core repository")
+        rev = dependency.get("rev", "")
+        if not re.fullmatch(r"[0-9a-f]{40}", rev):
+            raise ValueError(f"{name} requires a full Core commit SHA")
+        names.add(name)
+        revisions.add(rev)
+    if len(revisions) != 1:
+        raise ValueError("expected exactly one Core revision")
+    revision = revisions.pop()
+    expected = f"git+{CORE_URL}?rev={revision}#{revision}"
+    lock = tomllib.loads((root / "Cargo.lock").read_text(encoding="utf-8"))
+    for package in lock["package"]:
+        name = package["name"]
+        if name == "dcc-mcp-server" or not name.startswith("dcc-mcp-"):
+            continue
+        if package.get("source") != expected:
+            raise ValueError(f"{name} has a different Core source in Cargo.lock")
+        names.discard(name)
+    if names:
+        raise ValueError(f"missing Core crates in Cargo.lock: {sorted(names)}")
+    return revision
 
 
 def _source_revision(root: Path) -> str:
     try:
         completed = subprocess.run(["git", "rev-parse", "HEAD"], cwd=root, check=True, capture_output=True, text=True)
     except (OSError, subprocess.CalledProcessError):
-        return "unknown"
-    return completed.stdout.strip() or "unknown"
+        raise ValueError("cannot determine the Server source commit") from None
+    revision = completed.stdout.strip()
+    if not re.fullmatch(r"[0-9a-f]{40}", revision):
+        raise ValueError("expected a full Server commit SHA")
+    return revision
 
 
 def build_receipt(
@@ -66,10 +100,12 @@ def build_receipt(
         )
     return {
         "schema": "dcc-mcp-server.provenance.v1",
-        "generated_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "generated_at": datetime.now(UTC).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "repository": "dcc-mcp/dcc-mcp-server",
         "source_revision": _source_revision(root),
         "core_dependency_revision": _core_revision(root),
+        "cargo_lock_sha256": _sha256(root / "Cargo.lock"),
+        "workflow_run_id": os.environ.get("GITHUB_RUN_ID"),
         "version": version,
         "platform": platform_label,
         "publish_mode": publish_mode,

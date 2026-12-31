@@ -509,10 +509,9 @@ impl StdioBridge {
 fn spawn_child(cmd: &str) -> anyhow::Result<Child> {
     let (program, args) = parse_command(cmd)?;
     #[cfg(windows)]
-    let mut command = if {
-        let program_lower = program.to_ascii_lowercase();
-        program_lower.ends_with(".bat") || program_lower.ends_with(".cmd")
-    } {
+    let program_lower = program.to_ascii_lowercase();
+    #[cfg(windows)]
+    let mut command = if program_lower.ends_with(".bat") || program_lower.ends_with(".cmd") {
         let mut command = Command::new("cmd");
         command.arg("/C").arg(&program).args(&args);
         command

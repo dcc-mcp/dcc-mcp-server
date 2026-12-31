@@ -52,6 +52,12 @@ impl GatewayProcess {
         {
             return Err(format!("PID {pid} is not the test daemon"));
         }
+        // sysinfo shells out to taskkill on Windows. Use the same native
+        // shutdown path as the gateway after verifying the exact test pidfile.
+        #[cfg(windows)]
+        dcc_mcp_gateway_ensure::stop_process(pid.as_u32())
+            .map_err(|err| format!("could not stop test daemon {pid}: {err}"))?;
+        #[cfg(not(windows))]
         if !process.kill() {
             return Err(format!("could not stop test daemon {pid}"));
         }

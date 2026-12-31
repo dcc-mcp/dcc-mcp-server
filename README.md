@@ -27,13 +27,13 @@ All internal `dcc-mcp-*` crates are pinned to a single exact Git revision of
 `https://github.com/dcc-mcp/dcc-mcp-core` in `Cargo.toml` and locked in
 `Cargo.lock`:
 
-- Core revision: `a84ea09a6ed7f01ba38499345ad9a7cf1ba829f0`
+- Core revision: `5ed5121622d4146c066ad586100cb74a9c163670`
 - Direct crates: `dcc-mcp-http` (`default-features = false`),
   `dcc-mcp-actions`, `dcc-mcp-skills`, `dcc-mcp-protocols`, `dcc-mcp-logging`,
   `dcc-mcp-transport`, `dcc-mcp-telemetry` (optional), `dcc-mcp-catalog`,
   `dcc-mcp-capture`, `dcc-mcp-jsonrpc`, `dcc-mcp-updater`,
   `dcc-mcp-sidecar` (`default-features = false`, optional),
-  `dcc-mcp-gateway` (optional), and `dcc-mcp-test-utils` (dev).
+  `dcc-mcp-gateway` (optional), `dcc-mcp-test-utils` and `dcc-mcp-gateway-ensure` (dev).
 - Sidecar lifecycle uses `sidecarkit = "0.3"` from crates.io.
 
 ## Feature Profiles
@@ -97,6 +97,12 @@ vx just lint
 - **Release Automation (`release-please`)**: configured in
   `release-please-config.json` and `.github/workflows/release-please.yml`,
   disabled behind `vars.RELEASE_PLEASE_ENABLED == 'true'` until cutover.
+
+The portable archives, update manifests and installed executables use the
+same binary extracted from each platform wheel. Preview checks exercise
+upgrade from Server 0.22.6, resolution by Core 0.22.6 and 0.22.7, and
+rollback to the original Server. Each receipt records the workflow run,
+Server commit, Core commit and Cargo lockfile digest.
 
 ## License
 

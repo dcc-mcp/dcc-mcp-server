@@ -802,7 +802,9 @@ async fn async_main() -> anyhow::Result<()> {
         Some(SubCmd::Translate(translate_args)) => translate::run(translate_args).await,
         Some(SubCmd::Catalog { action }) => run_catalog_cmd(&action),
         #[cfg(feature = "gateway-auto")]
-        Some(SubCmd::Sidecar(sidecar_args)) => dcc_mcp_sidecar::run(sidecar_args).await,
+        Some(SubCmd::Sidecar(sidecar_args)) => {
+            dcc_mcp_sidecar::run_with_version(sidecar_args, env!("CARGO_PKG_VERSION")).await
+        }
         #[cfg(feature = "gateway-daemon")]
         Some(SubCmd::Gateway(gateway_args)) => {
             #[cfg(windows)]
@@ -810,9 +812,13 @@ async fn async_main() -> anyhow::Result<()> {
                 clear_inheritable_stdio_handles();
             }
             if gateway_args.restart {
-                return gateway_daemon::restart_gateway(&gateway_args).await;
+                return gateway_daemon::restart_gateway_with_version(
+                    &gateway_args,
+                    env!("CARGO_PKG_VERSION"),
+                )
+                .await;
             }
-            gateway_daemon::run(gateway_args).await
+            gateway_daemon::run_with_version(gateway_args, env!("CARGO_PKG_VERSION")).await
         }
         Some(SubCmd::Update { action }) => {
             update::run_update_cmd(_update_gateway_port, action).await

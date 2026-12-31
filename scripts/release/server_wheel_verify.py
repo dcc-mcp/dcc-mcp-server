@@ -1,16 +1,16 @@
 #!/usr/bin/env python3
-"""Extract and verify the macOS universal2 binary from a dcc-mcp-server wheel."""
+"""Extract and verify the platform binary from a dcc-mcp-server wheel."""
 
 from __future__ import annotations
 
 import argparse
 import hashlib
 import os
-from pathlib import Path
 import re
 import stat
 import subprocess
 import sys
+from pathlib import Path
 from zipfile import ZipFile
 
 REQUIRED_ARCHES = ("x86_64", "arm64")
@@ -40,7 +40,9 @@ def _find_single_wheel_script_member(zf: ZipFile, binary_name: str = "dcc-mcp-se
         if len(parts) == 3 and parts[0].endswith(".data") and parts[1] == "scripts" and parts[2] == binary_name:
             matches.append(info.filename)
     if len(matches) != 1:
-        raise ValueError(f"Expected exactly 1 .data/scripts/{binary_name} member in wheel, found {len(matches)}: {matches}")
+        raise ValueError(
+            f"Expected exactly 1 .data/scripts/{binary_name} member in wheel, found {len(matches)}: {matches}"
+        )
     return matches[0]
 
 
@@ -180,8 +182,7 @@ def verify_macho_universal2(
         declared = targets.get(arch) or targets.get("universal2")
         if declared is not None and minos > declared:
             raise ValueError(
-                f"{arch} slice deployment target {_format_version(minos)} exceeds wheel tag "
-                f"{_format_version(declared)}"
+                f"{arch} slice deployment target {_format_version(minos)} exceeds wheel tag {_format_version(declared)}"
             )
 
         libs_output = _run_cmd(["otool", "-arch", arch, "-L", str(binary)])
@@ -199,15 +200,19 @@ def verify_macho_universal2(
     return {"archs": list(archs), "slices": slices}
 
 
+def _binary_name(wheel: Path) -> str:
+    return "dcc-mcp-server.exe" if wheel.name.endswith("-win_amd64.whl") else "dcc-mcp-server"
+
+
 def extract_and_verify(wheel_dir: Path, output: Path) -> str:
-    """Extract the single universal2 binary from the built wheel and verify it."""
+    """Extract the single platform binary from the built wheel and verify it."""
     wheel_path = _find_single_wheel(wheel_dir)
-    wheel_targets = parse_wheel_macos_targets(wheel_path.name)
+    wheel_targets = parse_wheel_macos_targets(wheel_path.name) if "-macosx_" in wheel_path.name else None
 
     output.parent.mkdir(parents=True, exist_ok=True)
     member_digest = hashlib.sha256()
     with ZipFile(wheel_path, "r") as zf:
-        member = _find_single_wheel_script_member(zf)
+        member = _find_single_wheel_script_member(zf, _binary_name(wheel_path))
         with zf.open(member, "r") as src, output.open("wb") as dst:
             while True:
                 chunk = src.read(_CHUNK_SIZE)
@@ -224,10 +229,12 @@ def extract_and_verify(wheel_dir: Path, output: Path) -> str:
     if extracted_sha != expected_sha:
         raise ValueError(f"Extracted binary SHA-256 {extracted_sha} != wheel member SHA-256 {expected_sha}")
 
-    report = verify_macho_universal2(output, wheel_targets)
     print(f"wheel: {wheel_path.name}")
     print(f"member: {member}")
     print(f"sha256: {extracted_sha}")
+    if wheel_targets is None:
+        return extracted_sha
+    report = verify_macho_universal2(output, wheel_targets)
     print(f"lipo archs: {' '.join(report['archs'])}")
     slices = report["slices"]
     for arch in REQUIRED_ARCHES:
@@ -247,27 +254,27 @@ def verify_bundle_parity(wheel_dir: Path, raw_bin: Path, bundle: Path) -> str:
     if not bundle.is_file():
         raise FileNotFoundError(f"Portable bundle not found: {bundle}")
 
+    binary = _binary_name(wheel_path)
     with ZipFile(wheel_path, "r") as wf:
-        wheel_member = _find_single_wheel_script_member(wf)
+        wheel_member = _find_single_wheel_script_member(wf, binary)
         wheel_sha = _sha256_zip_member(wf, wheel_member)
 
     raw_sha = _sha256_file(raw_bin)
 
     with ZipFile(bundle, "r") as bf:
-        bundle_matches = [info.filename for info in bf.infolist() if not info.is_dir() and info.filename == "dcc-mcp-server"]
+        bundle_matches = [info.filename for info in bf.infolist() if not info.is_dir() and info.filename == binary]
         if len(bundle_matches) != 1:
-            raise ValueError(f"Expected exactly 1 dcc-mcp-server member in {bundle}, found {bundle_matches}")
+            raise ValueError(f"Expected exactly 1 {binary} member in {bundle}, found {bundle_matches}")
         bundle_sha = _sha256_zip_member(bf, bundle_matches[0])
 
     if not (wheel_sha == raw_sha == bundle_sha):
         raise ValueError(
-            "SHA-256 mismatch across macOS artifacts: "
-            f"wheel={wheel_sha}, raw={raw_sha}, bundle={bundle_sha}"
+            f"SHA-256 mismatch across server artifacts: wheel={wheel_sha}, raw={raw_sha}, bundle={bundle_sha}"
         )
 
     print(f"wheel member sha256: {wheel_sha} ({wheel_path.name}!{wheel_member})")
     print(f"raw binary sha256:   {raw_sha} ({raw_bin})")
-    print(f"bundle bin sha256:   {bundle_sha} ({bundle}!dcc-mcp-server)")
+    print(f"bundle bin sha256:   {bundle_sha} ({bundle}!{binary})")
     return wheel_sha
 
 
