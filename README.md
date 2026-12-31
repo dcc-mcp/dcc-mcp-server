@@ -27,7 +27,7 @@ All internal `dcc-mcp-*` crates are pinned to a single exact Git revision of
 `https://github.com/dcc-mcp/dcc-mcp-core` in `Cargo.toml` and locked in
 `Cargo.lock`:
 
-- Core revision: `11dfb09065cb3361b2899c570a37991c7fa75fcb`
+- Core revision: `5ed5121622d4146c066ad586100cb74a9c163670`
 - Direct crates: `dcc-mcp-http` (`default-features = false`),
   `dcc-mcp-actions`, `dcc-mcp-skills`, `dcc-mcp-protocols`, `dcc-mcp-logging`,
   `dcc-mcp-transport`, `dcc-mcp-telemetry` (optional), `dcc-mcp-catalog`,
