@@ -552,6 +552,20 @@ async fn test_bridge_notification_accepted() {
 
     let port = start_bridge(&stdio_cmd).await;
 
+    // A 202 can arrive before the child opens its script. Wait for the
+    // protocol handshake so cleanup cannot delete the script during startup.
+    let handshake = post_jsonrpc(
+        port,
+        serde_json::json!({
+            "jsonrpc": "2.0", "id": 1, "method": "initialize",
+            "params": {"protocolVersion": "2025-03-26", "capabilities": {},
+                       "clientInfo": {"name": "test", "version": "0.1"}}
+        }),
+    )
+    .await;
+    assert_eq!(handshake["id"], 1);
+    assert!(handshake.get("result").is_some());
+
     let client = reqwest::Client::new();
     let status = client
         .post(format!("http://127.0.0.1:{port}/mcp"))
