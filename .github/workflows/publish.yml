@@ -1,0 +1,153 @@
+name: Promote verified wheels to PyPI
+
+on:
+  workflow_dispatch:
+    inputs:
+      preview_run_id:
+        description: Successful full preview run ID for this exact main commit
+        type: string
+        required: true
+      version:
+        description: Approved release version without the v prefix
+        type: string
+        required: true
+      publish:
+        description: Submit the verified wheels for environment approval
+        type: boolean
+        default: false
+
+concurrency:
+  group: pypi-promotion
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  stage:
+    if: github.repository == 'dcc-mcp/dcc-mcp-server' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      actions: read
+      attestations: read
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+
+      - name: Verify the release tag, preview run and current publisher
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PREVIEW_RUN: ${{ inputs.preview_run_id }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          [[ "$PREVIEW_RUN" =~ ^[1-9][0-9]*$ ]]
+          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          tag_ref="$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/v$VERSION")"
+          tag_sha="$(jq -r .object.sha <<< "$tag_ref")"
+          if [[ "$(jq -r .object.type <<< "$tag_ref")" == tag ]]; then
+            tag_sha="$(gh api "repos/$GITHUB_REPOSITORY/git/tags/$tag_sha" --jq 'select(.object.type == "commit") | .object.sha')"
+          fi
+          [[ "$tag_sha" == "$GITHUB_SHA" ]]
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$PREVIEW_RUN" > "$RUNNER_TEMP/run.json"
+          jq -e --arg sha "$GITHUB_SHA" --arg id "$PREVIEW_RUN" \
+            '(.id | tostring) == $id and .head_sha == $sha and .head_branch == "main"
+             and .path == ".github/workflows/preview-release.yml"
+             and .event == "workflow_dispatch" and .conclusion == "success"' "$RUNNER_TEMP/run.json"
+          gh api -H "Accept: application/vnd.github.raw+json" \
+            'repos/dcc-mcp/dcc-mcp-core/contents/config/pypi-publishers.json?ref=main' \
+            > "$RUNNER_TEMP/publishers.json"
+          jq -e --arg repo "$GITHUB_REPOSITORY" '.["dcc-mcp-server"] == $repo' "$RUNNER_TEMP/publishers.json"
+
+      - name: Check out reviewed release checks
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          repository: dcc-mcp/dcc-mcp-core
+          ref: 8edf00a3133cc4d071b00949f7bfdf11cd81ed27
+          path: .policy
+          sparse-checkout: |
+            scripts/ci
+            compatibility
+          persist-credentials: false
+
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        with:
+          python-version: "3.12"
+
+      - name: Fetch artifacts without merging platform directories
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          github-token: ${{ github.token }}
+          run-id: ${{ inputs.preview_run_id }}
+          pattern: preview-*
+          path: ${{ runner.temp }}/preview
+
+      - name: Validate provenance, release matrix and PyPI capacity
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          python .policy/scripts/ci/stage_extracted_wheels.py \
+            --project dcc-mcp-server --version "$VERSION" --revision "$GITHUB_SHA" \
+            --publishers "$RUNNER_TEMP/publishers.json" --run "$RUNNER_TEMP/run.json" \
+            --preview "$RUNNER_TEMP/preview" --out "$RUNNER_TEMP/verified"
+
+      - name: Verify the signed source and workflow for every staged wheel
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          for wheel in "$RUNNER_TEMP"/verified/*.whl; do
+            gh attestation verify "$wheel" --repo "$GITHUB_REPOSITORY" \
+              --source-digest "$GITHUB_SHA" --deny-self-hosted-runners \
+              --signer-workflow "$GITHUB_REPOSITORY/.github/workflows/preview-release.yml"
+          done
+
+      - name: Preserve the exact wheel set for approval
+        id: wheels
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: verified-wheels-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/verified/*.whl
+          if-no-files-found: error
+          retention-days: 7
+    outputs:
+      artifact_id: ${{ steps.wheels.outputs.artifact-id }}
+
+  publish:
+    needs: stage
+    if: inputs.publish && vars.PYPI_PUBLISHER_ENABLED == 'true' && needs.stage.outputs.artifact_id != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment:
+      name: pypi
+      url: https://pypi.org/p/dcc-mcp-server
+    permissions:
+      id-token: write
+      actions: read
+      contents: read
+    steps:
+      - name: Retrieve the verified wheel set
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          artifact-ids: ${{ needs.stage.outputs.artifact_id }}
+          path: dist
+          merge-multiple: true
+
+      - name: Recheck ownership after approval
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh api -H "Accept: application/vnd.github.raw+json" \
+            'repos/dcc-mcp/dcc-mcp-core/contents/config/pypi-publishers.json?ref=main' \
+            | jq -e --arg repo "$GITHUB_REPOSITORY" '.["dcc-mcp-server"] == $repo'
+
+      - name: Publish via Trusted Publishing
+        uses: pypa/gh-action-pypi-publish@dc37677b2e1c63e2034f94d8a5b11f265b73ba33 # v1.14.2
+        with:
+          packages-dir: dist
+          print-hash: true
+          skip-existing: false

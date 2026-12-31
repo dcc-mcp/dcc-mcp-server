@@ -209,3 +209,32 @@ jobs:
             pkg/dcc-mcp-server-bin/wheels/*.whl
             pkg/dcc-mcp-server-bin/wheels/*.sha256
             THIRD_PARTY_LICENSES.txt
+
+  attest-preview:
+    name: Attest the complete preview on main
+    needs: build-preview
+    if: github.repository == 'dcc-mcp/dcc-mcp-server' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      contents: read
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          pattern: preview-*
+          path: preview
+
+      - name: Attest platform wheels, binaries, bundles and update manifests
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4
+        with:
+          subject-path: |
+            preview/*/pkg/dcc-mcp-server-bin/wheels/*.whl
+            preview/*/dcc-mcp-server-linux-x86_64
+            preview/*/dcc-mcp-server-windows-x86_64.exe
+            preview/*/dcc-mcp-server-macos-universal2
+            preview/*/dist/*.zip
+            preview/*/dist/dcc-mcp-update-manifest-*.json
+            preview/*/dist/provenance-receipt-*.json
