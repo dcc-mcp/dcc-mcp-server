@@ -16,9 +16,7 @@ path = "src/main.rs"
 # `dcc-mcp-http` default features include `auto-gateway` which pulls in
 # the full gateway runtime. We forward that explicitly through our own
 # `gateway-auto` feature so this binary can also build slim variants.
-# Keep direct git deps with `default-features = false` because Cargo's
-# workspace inheritance cannot override default features at the call site.
-dcc-mcp-http = { git = "https://github.com/dcc-mcp/dcc-mcp-core", rev = "a84ea09a6ed7f01ba38499345ad9a7cf1ba829f0", default-features = false }
+dcc-mcp-http.workspace = true
 dcc-mcp-actions.workspace = true
 dcc-mcp-skills.workspace = true
 dcc-mcp-protocols.workspace = true
@@ -30,7 +28,7 @@ dcc-mcp-capture.workspace = true
 dcc-mcp-jsonrpc.workspace = true
 dcc-mcp-updater.workspace = true
 sidecarkit.workspace = true
-dcc-mcp-sidecar = { git = "https://github.com/dcc-mcp/dcc-mcp-core", rev = "a84ea09a6ed7f01ba38499345ad9a7cf1ba829f0", default-features = false, optional = true }
+dcc-mcp-sidecar = { workspace = true, optional = true }
 serde.workspace = true
 serde_json.workspace = true
 serde_yaml_ng.workspace = true
@@ -132,6 +130,7 @@ sentry = ["dep:sentry"]
 winresource = { version = "0.1.34", default-features = false }
 
 [dev-dependencies]
+dcc-mcp-gateway-ensure.workspace = true
 tempfile.workspace = true
 reqwest = { workspace = true }
 futures-util = { workspace = true }

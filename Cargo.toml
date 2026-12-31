@@ -13,18 +13,21 @@ repository = "https://github.com/dcc-mcp/dcc-mcp-server"
 [workspace.dependencies]
 # Pinned dcc-mcp-core crates (no Core source duplication).
 # Exact revision verified against dcc-mcp/dcc-mcp-core main.
-dcc-mcp-actions = { git = "https://github.com/dcc-mcp/dcc-mcp-core", rev = "a84ea09a6ed7f01ba38499345ad9a7cf1ba829f0" }
-dcc-mcp-skills = { git = "https://github.com/dcc-mcp/dcc-mcp-core", rev = "a84ea09a6ed7f01ba38499345ad9a7cf1ba829f0" }
-dcc-mcp-protocols = { git = "https://github.com/dcc-mcp/dcc-mcp-core", rev = "a84ea09a6ed7f01ba38499345ad9a7cf1ba829f0" }
-dcc-mcp-logging = { git = "https://github.com/dcc-mcp/dcc-mcp-core", rev = "a84ea09a6ed7f01ba38499345ad9a7cf1ba829f0" }
-dcc-mcp-transport = { git = "https://github.com/dcc-mcp/dcc-mcp-core", rev = "a84ea09a6ed7f01ba38499345ad9a7cf1ba829f0" }
-dcc-mcp-telemetry = { git = "https://github.com/dcc-mcp/dcc-mcp-core", rev = "a84ea09a6ed7f01ba38499345ad9a7cf1ba829f0" }
-dcc-mcp-catalog = { git = "https://github.com/dcc-mcp/dcc-mcp-core", rev = "a84ea09a6ed7f01ba38499345ad9a7cf1ba829f0" }
-dcc-mcp-capture = { git = "https://github.com/dcc-mcp/dcc-mcp-core", rev = "a84ea09a6ed7f01ba38499345ad9a7cf1ba829f0" }
-dcc-mcp-jsonrpc = { git = "https://github.com/dcc-mcp/dcc-mcp-core", rev = "a84ea09a6ed7f01ba38499345ad9a7cf1ba829f0" }
-dcc-mcp-updater = { git = "https://github.com/dcc-mcp/dcc-mcp-core", rev = "a84ea09a6ed7f01ba38499345ad9a7cf1ba829f0" }
-dcc-mcp-gateway = { git = "https://github.com/dcc-mcp/dcc-mcp-core", rev = "a84ea09a6ed7f01ba38499345ad9a7cf1ba829f0" }
-dcc-mcp-test-utils = { git = "https://github.com/dcc-mcp/dcc-mcp-core", rev = "a84ea09a6ed7f01ba38499345ad9a7cf1ba829f0" }
+dcc-mcp-http = { git = "https://github.com/dcc-mcp/dcc-mcp-core", rev = "f73f3ef421fbc8b2d7ef6ad6c1501548ed07c851", default-features = false }
+dcc-mcp-sidecar = { git = "https://github.com/dcc-mcp/dcc-mcp-core", rev = "f73f3ef421fbc8b2d7ef6ad6c1501548ed07c851", default-features = false }
+dcc-mcp-actions = { git = "https://github.com/dcc-mcp/dcc-mcp-core", rev = "f73f3ef421fbc8b2d7ef6ad6c1501548ed07c851" }
+dcc-mcp-skills = { git = "https://github.com/dcc-mcp/dcc-mcp-core", rev = "f73f3ef421fbc8b2d7ef6ad6c1501548ed07c851" }
+dcc-mcp-protocols = { git = "https://github.com/dcc-mcp/dcc-mcp-core", rev = "f73f3ef421fbc8b2d7ef6ad6c1501548ed07c851" }
+dcc-mcp-logging = { git = "https://github.com/dcc-mcp/dcc-mcp-core", rev = "f73f3ef421fbc8b2d7ef6ad6c1501548ed07c851" }
+dcc-mcp-transport = { git = "https://github.com/dcc-mcp/dcc-mcp-core", rev = "f73f3ef421fbc8b2d7ef6ad6c1501548ed07c851" }
+dcc-mcp-telemetry = { git = "https://github.com/dcc-mcp/dcc-mcp-core", rev = "f73f3ef421fbc8b2d7ef6ad6c1501548ed07c851" }
+dcc-mcp-catalog = { git = "https://github.com/dcc-mcp/dcc-mcp-core", rev = "f73f3ef421fbc8b2d7ef6ad6c1501548ed07c851" }
+dcc-mcp-capture = { git = "https://github.com/dcc-mcp/dcc-mcp-core", rev = "f73f3ef421fbc8b2d7ef6ad6c1501548ed07c851" }
+dcc-mcp-jsonrpc = { git = "https://github.com/dcc-mcp/dcc-mcp-core", rev = "f73f3ef421fbc8b2d7ef6ad6c1501548ed07c851" }
+dcc-mcp-updater = { git = "https://github.com/dcc-mcp/dcc-mcp-core", rev = "f73f3ef421fbc8b2d7ef6ad6c1501548ed07c851" }
+dcc-mcp-gateway = { git = "https://github.com/dcc-mcp/dcc-mcp-core", rev = "f73f3ef421fbc8b2d7ef6ad6c1501548ed07c851" }
+dcc-mcp-gateway-ensure = { git = "https://github.com/dcc-mcp/dcc-mcp-core", rev = "f73f3ef421fbc8b2d7ef6ad6c1501548ed07c851" }
+dcc-mcp-test-utils = { git = "https://github.com/dcc-mcp/dcc-mcp-core", rev = "f73f3ef421fbc8b2d7ef6ad6c1501548ed07c851" }
 
 # Shared external dependencies aligned with dcc-mcp-core
 sidecarkit = "0.3"
